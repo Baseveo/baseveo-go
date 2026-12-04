@@ -17,6 +17,13 @@ files, err := fs.Sub(migrationFiles, "migrations")
 err = migrate.Run(ctx, pool, migrate.Plan{Schema: "storage", Files: files, EnsureRoles: true})
 ```
 
+- `callerrole` : exécute du travail dans une transaction avec le rôle de l'appelant (`SET LOCAL ROLE`) et son identité visible par les politiques via `baseveo.user_id()` et `baseveo.role()`, avec un délai par requête. Rien ne fuit vers les autres requêtes du pool.
+
+```go
+err := callerrole.Run(ctx, pool, callerrole.Caller{Role: callerrole.Authenticated, UserID: id}, 10*time.Second,
+	func(transaction pgx.Tx) error { return transaction.QueryRow(ctx, statement).Scan(&result) })
+```
+
 ## Utiliser depuis un service
 
 Le repo est privé. Les services vendorisent le module (`vendor/` commité) : leurs images Docker se construisent sans accès à GitHub. En local, pour mettre à jour la dépendance :

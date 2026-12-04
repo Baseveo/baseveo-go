@@ -1,0 +1,66 @@
+//go:build integration
+
+package callerrole_test
+
+import (
+	"os"
+	"testing"
+	"testing/fstest"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/baseveo/baseveo-go/callerrole"
+	"github.com/baseveo/baseveo-go/migrate"
+)
+
+func connect(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	url := os.Getenv("BASEVEO_GO_TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("BASEVEO_GO_TEST_DATABASE_URL is not set")
+	}
+	pool, err := pgxpool.New(t.Context(), url)
+	require.NoError(t, err)
+	t.Cleanup(pool.Close)
+	require.NoError(t, migrate.Run(t.Context(), pool, migrate.Plan{Schema: "callerrole_tests", Files: fstest.MapFS{}, EnsureRoles: true}))
+	return pool
+}
+
+func TestRunExposesTheCallerToPolicies(t *testing.T) {
+	pool := connect(t)
+	caller := callerrole.Caller{Role: "authenticated", UserID: "00000000-0000-4000-8000-00000000000a"}
+
+	var role, currentUser, userID string
+	err := callerrole.Run(t.Context(), pool, caller, time.Second, func(transaction pgx.Tx) error {
+		return transaction.QueryRow(t.Context(), "SELECT baseveo.role(), current_user, baseveo.user_id()::text").Scan(&role, &currentUser, &userID)
+	})
+
+	require.NoError(t, err)
+	assert.Equal(t, "authenticated", role)
+	assert.Equal(t, "authenticated", currentUser)
+	assert.Equal(t, caller.UserID, userID)
+}
+
+func TestRunLeavesNothingBehindInThePool(t *testing.T) {
+	pool := connect(t)
+	require.NoError(t, callerrole.Run(t.Context(), pool, callerrole.Caller{Role: "anon"}, time.Second, func(pgx.Tx) error { return nil }))
+
+	var currentUser string
+	var role *string
+	require.NoError(t, pool.QueryRow(t.Context(), "SELECT current_user, baseveo.role()").Scan(&currentUser, &role))
+
+	assert.NotEqual(t, "anon", currentUser)
+	assert.Nil(t, role)
+}
+
+func TestRunRefusesUnknownRolesBeforeTouchingTheDatabase(t *testing.T) {
+	pool := connect(t)
+
+	err := callerrole.Run(t.Context(), pool, callerrole.Caller{Role: "postgres"}, time.Second, func(pgx.Tx) error { return nil })
+
+	assert.ErrorIs(t, err, callerrole.ErrUnknownRole)
+}
