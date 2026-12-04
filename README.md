@@ -1,0 +1,42 @@
+# baseveo-go
+
+Code Go partagé par les services de Baseveo. Une bibliothèque, pas un service : rien ne s'y lance.
+
+Fait partie de Baseveo, une plateforme backend-as-a-service open source. Vue d'ensemble : `baseveo-docs/architecture.md`.
+
+## Paquets
+
+- `migrate` : applique les migrations SQL embarquées d'un service, dans l'ordre des noms de fichiers, en une transaction, et les note dans `<schéma>.schema_migrations`. Avec `EnsureRoles`, crée d'abord les rôles `anon`, `authenticated` et `service_role` et les fonctions `baseveo.user_id()` et `baseveo.role()`. Tous les services prennent le même verrou : deux services qui démarrent ensemble sur une base vide ne se gênent pas.
+
+```go
+//go:embed migrations/*.sql
+var migrationFiles embed.FS
+
+files, err := fs.Sub(migrationFiles, "migrations")
+// ...
+err = migrate.Run(ctx, pool, migrate.Plan{Schema: "storage", Files: files, EnsureRoles: true})
+```
+
+## Utiliser depuis un service
+
+Le repo est privé. Les services vendorisent le module (`vendor/` commité) : leurs images Docker se construisent sans accès à GitHub. En local, pour mettre à jour la dépendance :
+
+```bash
+go env -w GOPRIVATE=github.com/baseveo/*
+git config --global url."git@github.com:".insteadOf "https://github.com/"
+go get github.com/baseveo/baseveo-go@latest && go mod tidy && go mod vendor
+```
+
+## Vérifier
+
+```bash
+make check
+```
+
+Tests d'intégration, sur un Postgres jetable et en superutilisateur (ils créent des rôles) :
+
+```bash
+docker run -d --rm --name baseveo-go-test-db -e POSTGRES_PASSWORD=test -p 127.0.0.1:55470:5432 postgres:18
+BASEVEO_GO_TEST_DATABASE_URL='postgres://postgres:test@127.0.0.1:55470/postgres?sslmode=disable' make test-integration
+docker stop baseveo-go-test-db
+```
