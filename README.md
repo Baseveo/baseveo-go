@@ -27,6 +27,8 @@ git config --global url."git@github.com:".insteadOf "https://github.com/"
 go get github.com/baseveo/baseveo-go@latest && go mod tidy && go mod vendor
 ```
 
+`GOPRIVATE` accepte une liste séparée par des virgules : y ajouter `github.com/baseveo/*` sans retirer les valeurs existantes. Si `GONOSUMDB` ou `GONOPROXY` sont définis, ils remplacent `GOPRIVATE` pour leur rôle : il faut aussi y ajouter `github.com/baseveo/*`, sinon `go get` cherche le module sur le proxy et la base de sommes publics et répond 404.
+
 ## Vérifier
 
 ```bash
