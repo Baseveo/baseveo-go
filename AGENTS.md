@@ -7,6 +7,7 @@ Bibliothèque Go partagée par les services de Baseveo (`baseveo-auth`, `baseveo
 - `make test` : tests unitaires, sans base de données
 - `make test-integration` : sur un vrai Postgres ; demande `BASEVEO_GO_TEST_DATABASE_URL` vers une base jetable, en superutilisateur
 - `make check` : lint et tests unitaires, à lancer avant de rendre une modification
+- CI (`.github/workflows/check.yml`, à chaque push sur `main` et pull request) : lint, `make test` et `go build ./...`, puis `make test-integration` sur un Postgres 18 jetable
 
 ## Règles
 
