@@ -39,7 +39,7 @@ func TestNewRefusesAShortSecret(t *testing.T) {
 
 func TestARequestCarryingTheSecretReachesTheService(t *testing.T) {
 	handler, record := guarded(t)
-	request := httptest.NewRequest(http.MethodGet, "/todos", nil)
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/todos", nil)
 	request.Header.Set(gatewayauth.SecretHeader, secret)
 	response := httptest.NewRecorder()
 
@@ -51,7 +51,7 @@ func TestARequestCarryingTheSecretReachesTheService(t *testing.T) {
 
 func TestTheServiceNeverSeesTheSecret(t *testing.T) {
 	handler, record := guarded(t)
-	request := httptest.NewRequest(http.MethodGet, "/todos", nil)
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/todos", nil)
 	request.Header.Set(gatewayauth.SecretHeader, secret)
 
 	handler.ServeHTTP(httptest.NewRecorder(), request)
@@ -73,7 +73,7 @@ func TestARequestWithoutTheRightSecretIsRefused(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			handler, record := guarded(t)
-			request := httptest.NewRequest(http.MethodGet, "/todos", nil)
+			request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/todos", nil)
 			for _, value := range test.headers {
 				request.Header.Add(gatewayauth.SecretHeader, value)
 			}

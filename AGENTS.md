@@ -1,6 +1,6 @@
 # baseveo-go
 
-Bibliothèque Go partagée par les services de Baseveo (`baseveo-auth`, `baseveo-rest`, `baseveo-storage`). Usage dans `README.md`.
+Bibliothèque Go partagée par les services de Baseveo et le CLI. Usage dans `README.md`.
 
 ## Commandes
 

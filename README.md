@@ -34,6 +34,21 @@ router.Handle("GET /healthz", health.NewHandler("rest"))
 router.Handle("/", guard.Wrap(api))
 ```
 
+- `accesstoken` : signe et vérifie les access tokens des utilisateurs avec une signature hybride ML-DSA-65 + Ed25519 (décision 0015). Un jeton n'est valide que si les deux signatures le sont. Seul `baseveo-auth` détient la clé privée (`JWT_SIGNING_KEY`) ; les services qui vérifient les jetons n'ont que les clés publiques (`JWT_PUBLIC_KEYS`, séparées par des virgules pendant une rotation). Chaque jeton nomme sa clé dans l'en-tête `kid`.
+
+```go
+key, err := accesstoken.ParsePrivateKey(os.Getenv("JWT_SIGNING_KEY"))
+// ...
+value, err := accesstoken.Sign(claims, key)
+
+keys, err := accesstoken.ParsePublicKeys(os.Getenv("JWT_PUBLIC_KEYS"))
+// ...
+verifier, err := accesstoken.NewVerifier(keys, issuer, time.Now)
+err = verifier.Verify(value, &claims) // algorithme, clé, signatures, iss, aud, exp et sub
+```
+
+Une clé s'écrit `<id>.<base64url>` : les graines ML-DSA puis Ed25519 pour la clé privée, les clés publiques ML-DSA puis Ed25519 pour la clé publique (environ 2,6 Ko). `GenerateKey(crypto/rand.Reader)` en crée une ; `PublicKey.JWK()` donne la forme publiée dans un JWKS. Le paquet demande Go 1.27, première version qui fournit `crypto/mldsa`.
+
 ## Utiliser depuis un service
 
 Le repo est privé. Les services vendorisent le module (`vendor/` commité) : leurs images Docker se construisent sans accès à GitHub. En local, pour mettre à jour la dépendance :
