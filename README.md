@@ -24,6 +24,16 @@ err := callerrole.Run(ctx, pool, callerrole.Caller{Role: callerrole.Authenticate
 	func(transaction pgx.Tx) error { return transaction.QueryRow(ctx, statement).Scan(&result) })
 ```
 
+- `gatewayauth` : ne laisse passer que le gateway. Il envoie à chaque service son propre secret dans `X-Baseveo-Gateway-Secret` ; sans ce secret, une requête reçoit 401, même si elle porte des en-têtes d'identité. Le secret est retiré avant le handler. `/healthz` reste hors de la garde.
+
+```go
+guard, err := gatewayauth.New(settings.GatewaySecret) // GATEWAY_SECRET, 32 octets au moins
+// ...
+router := http.NewServeMux()
+router.Handle("GET /healthz", health.NewHandler("rest"))
+router.Handle("/", guard.Wrap(api))
+```
+
 ## Utiliser depuis un service
 
 Le repo est privé. Les services vendorisent le module (`vendor/` commité) : leurs images Docker se construisent sans accès à GitHub. En local, pour mettre à jour la dépendance :
