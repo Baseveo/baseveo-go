@@ -18,6 +18,7 @@ func TestNamesACodeAsThePostgresManualDoes(t *testing.T) {
 		{name: "missing column", code: "42703", expected: "undefined_column"},
 		{name: "syntax error", code: "42601", expected: "syntax_error"},
 		{name: "bad text for a type", code: "22P02", expected: "invalid_text_representation"},
+		{name: "upsert naming a row twice", code: "21000", expected: "cardinality_violation"},
 		{name: "duplicate key", code: "23505", expected: "unique_violation"},
 		{name: "missing privilege", code: "42501", expected: "insufficient_privilege"},
 		{name: "exception raised by a function", code: "P0001", expected: "raise_exception"},
