@@ -63,6 +63,14 @@ httperror.Write(writer, http.StatusBadRequest, httperror.Response{Error: "invali
 
 - `suggest` : `Closest(nom, candidats)` donne le nom connu le plus proche d'un nom mal tapé (distance d'alignement optimal, casse ignorée), ou `""` si aucun n'est assez proche.
 
+- `requestid` : reprend l'identifiant que le gateway pose dans `X-Request-Id`. `Middleware` le met dans le contexte de la requête (une valeur hors de `[A-Za-z0-9_-]{1,64}` est ignorée), `LogHandler` l'ajoute en `request_id` à toute ligne de log écrite avec ce contexte, `FromContext` le relit.
+
+```go
+slog.SetDefault(slog.New(requestid.LogHandler(slog.NewJSONHandler(os.Stderr, nil))))
+router.Handle("/", requestid.Middleware(guard.Wrap(api)))
+slog.ErrorContext(request.Context(), "request failed", "error", err) // porte request_id
+```
+
 - `pgcondition` : `Name(code)` donne le nom que le manuel PostgreSQL donne à un SQLSTATE (`23505` → `unique_violation`), ou celui de sa classe à défaut, ou `""`.
 
 ## Utiliser depuis un service
