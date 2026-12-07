@@ -14,6 +14,7 @@ Bibliothèque Go partagée par les services de Baseveo et le CLI. Usage dans `RE
 - N'entre ici que du code présent dans au moins trois services, ou nécessaire à plusieurs pour se coordonner (verrou de migration, rôles).
 - Toute modification se publie par un tag `vX.Y.Z`, puis chaque service fait `go get`, `go mod tidy` et `go mod vendor`. Pas de changement incompatible sans nouveau tag majeur.
 - `migrate/roles.sql` est rejoué à chaque démarrage : il doit rester idempotent.
+- Les réponses d'erreur HTTP suivent la décision 0016 : tout code d'erreur commun aux services passe par `httperror` (et `suggest`, `pgcondition`), pas par une copie dans le service.
 
 ## Conventions
 

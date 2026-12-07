@@ -49,6 +49,22 @@ err = verifier.Verify(value, &claims) // algorithme, clé, signatures, iss, aud,
 
 Une clé s'écrit `<id>.<base64url>` : les graines ML-DSA puis Ed25519 pour la clé privée, les clés publiques ML-DSA puis Ed25519 pour la clé publique (environ 2,6 Ko). `GenerateKey(crypto/rand.Reader)` en crée une ; `PublicKey.JWK()` donne la forme publiée dans un JWKS. Le paquet demande Go 1.27, première version qui fournit `crypto/mldsa`.
 
+- `httperror` : écrit les réponses d'erreur JSON de la décision 0016 (`error`, `reason`, `message`, `parameter`, `position`, `expected`, `suggestion`, avec `X-Content-Type-Options: nosniff`). `WithJSONErrors` répond en JSON aux requêtes qu'aucune route ne sert (404 `unknown_route`, ou 405 avec `Allow`). `BodyDecoder` lit un corps JSON dans une structure et refuse, avec la raison, un JSON invalide (`invalid_json` et `position` en caractères), un champ inconnu (`unknown_field`, `expected` et `suggestion`), un champ du mauvais type (`invalid_field_type`) ou un corps trop gros (413 `body_too_large`). Le code `error` d'une requête invalide reste celui du service.
+
+```go
+api := httperror.WithJSONErrors(router) // realtime : httperror.ExpectedRoutes("/websocket")
+decoder := httperror.BodyDecoder{ErrorCode: "invalid_request", MaxBytes: 1 << 20}
+
+if !decoder.Decode(writer, request, &body) {
+	return // la réponse d'erreur est déjà envoyée
+}
+httperror.Write(writer, http.StatusBadRequest, httperror.Response{Error: "invalid_request", Message: "..."})
+```
+
+- `suggest` : `Closest(nom, candidats)` donne le nom connu le plus proche d'un nom mal tapé (distance d'alignement optimal, casse ignorée), ou `""` si aucun n'est assez proche.
+
+- `pgcondition` : `Name(code)` donne le nom que le manuel PostgreSQL donne à un SQLSTATE (`23505` → `unique_violation`), ou celui de sa classe à défaut, ou `""`.
+
 ## Utiliser depuis un service
 
 Le repo est privé. Les services vendorisent le module (`vendor/` commité) : leurs images Docker se construisent sans accès à GitHub. En local, pour mettre à jour la dépendance :
