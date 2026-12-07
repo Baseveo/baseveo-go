@@ -16,6 +16,9 @@ func TestCheckAcceptsTheAPIRoles(t *testing.T) {
 		{name: "anonymous", caller: callerrole.Caller{Role: "anon"}},
 		{name: "service role", caller: callerrole.Caller{Role: "service_role"}},
 		{name: "signed-in user", caller: callerrole.Caller{Role: "authenticated", UserID: "alice-id"}},
+		{name: "signed-in user with metadata", caller: callerrole.Caller{
+			Role: "authenticated", UserID: "alice-id", UserMetadata: `{"name":"Alice"}`, AppMetadata: `{"plan":"pro"}`,
+		}},
 	}
 
 	for _, test := range tests {
@@ -42,6 +45,25 @@ func TestCheckRefusesAnythingElse(t *testing.T) {
 			err := test.caller.Check()
 
 			assert.ErrorIs(t, err, callerrole.ErrUnknownRole)
+		})
+	}
+}
+
+func TestCheckRefusesMetadataThatIsNotAnObject(t *testing.T) {
+	tests := []struct {
+		name   string
+		caller callerrole.Caller
+	}{
+		{name: "user metadata as an array", caller: callerrole.Caller{Role: "anon", UserMetadata: `[1]`}},
+		{name: "app metadata as null", caller: callerrole.Caller{Role: "anon", AppMetadata: `null`}},
+		{name: "broken JSON", caller: callerrole.Caller{Role: "anon", AppMetadata: `{"plan":`}},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			err := test.caller.Check()
+
+			assert.ErrorIs(t, err, callerrole.ErrInvalidMetadata)
 		})
 	}
 }

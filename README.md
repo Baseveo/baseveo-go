@@ -6,7 +6,7 @@ Fait partie de Baseveo, une plateforme backend-as-a-service open source. Vue d'e
 
 ## Paquets
 
-- `migrate` : applique les migrations SQL embarquées d'un service, dans l'ordre des noms de fichiers, en une transaction, et les note dans `<schéma>.schema_migrations`. Avec `EnsureRoles`, crée d'abord les rôles `anon`, `authenticated` et `service_role` et les fonctions `baseveo.user_id()` et `baseveo.role()`. Tous les services prennent le même verrou : deux services qui démarrent ensemble sur une base vide ne se gênent pas.
+- `migrate` : applique les migrations SQL embarquées d'un service, dans l'ordre des noms de fichiers, en une transaction, et les note dans `<schéma>.schema_migrations`. Avec `EnsureRoles`, crée d'abord les rôles `anon`, `authenticated` et `service_role` et les fonctions `baseveo.user_id()`, `baseveo.role()`, `baseveo.user_metadata()` et `baseveo.app_metadata()` (`jsonb`, `{}` sans jeton). Tous les services prennent le même verrou : deux services qui démarrent ensemble sur une base vide ne se gênent pas.
 
 ```go
 //go:embed migrations/*.sql
@@ -17,7 +17,7 @@ files, err := fs.Sub(migrationFiles, "migrations")
 err = migrate.Run(ctx, pool, migrate.Plan{Schema: "storage", Files: files, EnsureRoles: true})
 ```
 
-- `callerrole` : exécute du travail dans une transaction avec le rôle de l'appelant (`SET LOCAL ROLE`) et son identité visible par les politiques via `baseveo.user_id()` et `baseveo.role()`, avec un délai par requête. Rien ne fuit vers les autres requêtes du pool.
+- `callerrole` : exécute du travail dans une transaction avec le rôle de l'appelant (`SET LOCAL ROLE`) et son identité visible par les politiques via `baseveo.user_id()`, `baseveo.role()`, `baseveo.user_metadata()` et `baseveo.app_metadata()`, avec un délai par requête. Rien ne fuit vers les autres requêtes du pool.
 
 ```go
 err := callerrole.Run(ctx, pool, callerrole.Caller{Role: callerrole.Authenticated, UserID: id}, 10*time.Second,

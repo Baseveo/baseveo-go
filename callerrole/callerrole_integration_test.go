@@ -45,6 +45,36 @@ func TestRunExposesTheCallerToPolicies(t *testing.T) {
 	assert.Equal(t, caller.UserID, userID)
 }
 
+func TestRunExposesTheCallersMetadataToPolicies(t *testing.T) {
+	pool := connect(t)
+	caller := callerrole.Caller{
+		Role: "authenticated", UserID: "00000000-0000-4000-8000-00000000000a",
+		UserMetadata: `{"name":"Alice"}`, AppMetadata: `{"plan":"pro"}`,
+	}
+
+	var name, plan string
+	err := callerrole.Run(t.Context(), pool, caller, time.Second, func(transaction pgx.Tx) error {
+		return transaction.QueryRow(t.Context(), "SELECT baseveo.user_metadata()->>'name', baseveo.app_metadata()->>'plan'").Scan(&name, &plan)
+	})
+
+	require.NoError(t, err)
+	assert.Equal(t, "Alice", name)
+	assert.Equal(t, "pro", plan)
+}
+
+func TestRunGivesEmptyMetadataToACallerWithoutToken(t *testing.T) {
+	pool := connect(t)
+
+	var userMetadata, appMetadata string
+	err := callerrole.Run(t.Context(), pool, callerrole.Caller{Role: "anon"}, time.Second, func(transaction pgx.Tx) error {
+		return transaction.QueryRow(t.Context(), "SELECT baseveo.user_metadata()::text, baseveo.app_metadata()::text").Scan(&userMetadata, &appMetadata)
+	})
+
+	require.NoError(t, err)
+	assert.Equal(t, "{}", userMetadata)
+	assert.Equal(t, "{}", appMetadata)
+}
+
 func TestRunLeavesNothingBehindInThePool(t *testing.T) {
 	pool := connect(t)
 	require.NoError(t, callerrole.Run(t.Context(), pool, callerrole.Caller{Role: "anon"}, time.Second, func(pgx.Tx) error { return nil }))
