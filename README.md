@@ -1,12 +1,12 @@
 # baseveo-go
 
-Code Go partagé par les services de Baseveo. Une bibliothèque, pas un service : rien ne s'y lance.
+Go code shared by Baseveo's services. A library, not a service: nothing runs here.
 
-Fait partie de Baseveo, une plateforme backend-as-a-service open source. Vue d'ensemble : `baseveo-docs/architecture.md`.
+Part of Baseveo, an open source backend-as-a-service platform. Overview: `baseveo-docs/architecture.md`.
 
-## Paquets
+## Packages
 
-- `migrate` : applique les migrations SQL embarquées d'un service, dans l'ordre des noms de fichiers, en une transaction, et les note dans `<schéma>.schema_migrations`. Avec `EnsureRoles`, crée d'abord les rôles `anon`, `authenticated` et `service_role` et les fonctions `baseveo.user_id()`, `baseveo.role()`, `baseveo.user_metadata()` et `baseveo.app_metadata()` (`jsonb`, `{}` sans jeton), et `baseveo.jwt()` (tous les claims du jeton, `{}` sans jeton), `baseveo.aal()` (`aal1` ou `aal2`, `null` sans jeton) et `baseveo.is_anonymous()` (décision 0023). Tous les services prennent le même verrou : deux services qui démarrent ensemble sur une base vide ne se gênent pas.
+- `migrate`: applies a service's embedded SQL migrations, in file name order, in one transaction, and records them in `<schema>.schema_migrations`. With `EnsureRoles`, it first creates the `anon`, `authenticated` and `service_role` roles and the functions `baseveo.user_id()`, `baseveo.role()`, `baseveo.user_metadata()` and `baseveo.app_metadata()` (`jsonb`, `{}` without a token), and `baseveo.jwt()` (all the token's claims, `{}` without a token), `baseveo.aal()` (`aal1` or `aal2`, `null` without a token) and `baseveo.is_anonymous()` (decision 0023). All services take the same lock: two services starting together on an empty database do not get in each other's way.
 
 ```go
 //go:embed migrations/*.sql
@@ -17,24 +17,24 @@ files, err := fs.Sub(migrationFiles, "migrations")
 err = migrate.Run(ctx, pool, migrate.Plan{Schema: "storage", Files: files, EnsureRoles: true})
 ```
 
-- `callerrole` : exécute du travail dans une transaction avec le rôle de l'appelant (`SET LOCAL ROLE`) et son identité visible par les politiques via `baseveo.user_id()`, `baseveo.role()`, `baseveo.user_metadata()`, `baseveo.app_metadata()` et `baseveo.jwt()` (avec `Caller.Claims`), avec un délai par requête. Rien ne fuit vers les autres requêtes du pool.
+- `callerrole`: runs work in a transaction with the caller's role (`SET LOCAL ROLE`) and their identity visible to policies through `baseveo.user_id()`, `baseveo.role()`, `baseveo.user_metadata()`, `baseveo.app_metadata()` and `baseveo.jwt()` (with `Caller.Claims`), with a per-request timeout. Nothing leaks to the pool's other requests.
 
 ```go
 err := callerrole.Run(ctx, pool, callerrole.Caller{Role: callerrole.Authenticated, UserID: id}, 10*time.Second,
 	func(transaction pgx.Tx) error { return transaction.QueryRow(ctx, statement).Scan(&result) })
 ```
 
-- `gatewayauth` : ne laisse passer que le gateway. Il envoie à chaque service son propre secret dans `X-Baseveo-Gateway-Secret` ; sans ce secret, une requête reçoit 401, même si elle porte des en-têtes d'identité. Le secret est retiré avant le handler. `/healthz` reste hors de la garde.
+- `gatewayauth`: only lets the gateway through. The gateway sends each service its own secret in `X-Baseveo-Gateway-Secret`; without this secret, a request gets 401, even if it carries identity headers. The secret is removed before the handler. `/healthz` stays outside the guard.
 
 ```go
-guard, err := gatewayauth.New(settings.GatewaySecret) // GATEWAY_SECRET, 32 octets au moins
+guard, err := gatewayauth.New(settings.GatewaySecret) // GATEWAY_SECRET, at least 32 bytes
 // ...
 router := http.NewServeMux()
 router.Handle("GET /healthz", health.NewHandler("rest"))
 router.Handle("/", guard.Wrap(api))
 ```
 
-- `accesstoken` : signe et vérifie les access tokens des utilisateurs avec une signature hybride ML-DSA-65 + Ed25519 (décision 0015). Un jeton n'est valide que si les deux signatures le sont. Seul `baseveo-auth` détient la clé privée (`JWT_SIGNING_KEY`) ; les services qui vérifient les jetons n'ont que les clés publiques (`JWT_PUBLIC_KEYS`, séparées par des virgules pendant une rotation). Chaque jeton nomme sa clé dans l'en-tête `kid`.
+- `accesstoken`: signs and verifies users' access tokens with a hybrid ML-DSA-65 + Ed25519 signature (decision 0015). A token is only valid if both signatures are. Only `baseveo-auth` holds the private key (`JWT_SIGNING_KEY`); services that verify tokens only have the public keys (`JWT_PUBLIC_KEYS`, comma-separated during a rotation). Each token names its key in the `kid` header.
 
 ```go
 key, err := accesstoken.ParsePrivateKey(os.Getenv("JWT_SIGNING_KEY"))
@@ -44,38 +44,38 @@ value, err := accesstoken.Sign(claims, key)
 keys, err := accesstoken.ParsePublicKeys(os.Getenv("JWT_PUBLIC_KEYS"))
 // ...
 verifier, err := accesstoken.NewVerifier(keys, issuer, time.Now)
-err = verifier.Verify(value, &claims) // algorithme, clé, signatures, iss, aud, exp et sub
+err = verifier.Verify(value, &claims) // algorithm, key, signatures, iss, aud, exp and sub
 ```
 
-Une clé s'écrit `<id>.<base64url>` : les graines ML-DSA puis Ed25519 pour la clé privée, les clés publiques ML-DSA puis Ed25519 pour la clé publique (environ 2,6 Ko). `GenerateKey(crypto/rand.Reader)` en crée une ; `PublicKey.JWK()` donne la forme publiée dans un JWKS. Le paquet demande Go 1.27, première version qui fournit `crypto/mldsa`.
+A key is written `<id>.<base64url>`: the ML-DSA then Ed25519 seeds for the private key, the ML-DSA then Ed25519 public keys for the public key (about 2.6 KB). `GenerateKey(crypto/rand.Reader)` creates one; `PublicKey.JWK()` gives the form published in a JWKS. The package requires Go 1.27, the first version that provides `crypto/mldsa`.
 
-- `httperror` : écrit les réponses d'erreur JSON de la décision 0016 (`error`, `reason`, `message`, `parameter`, `position`, `expected`, `suggestion`, avec `X-Content-Type-Options: nosniff`). `WithJSONErrors` répond en JSON aux requêtes qu'aucune route ne sert (404 `unknown_route`, ou 405 avec `Allow`). `BodyDecoder` lit un corps JSON dans une structure et refuse, avec la raison, un JSON invalide (`invalid_json` et `position` en caractères), un champ inconnu (`unknown_field`, `expected` et `suggestion`), un champ du mauvais type (`invalid_field_type`) ou un corps trop gros (413 `body_too_large`). Le code `error` d'une requête invalide reste celui du service.
+- `httperror`: writes the JSON error responses of decision 0016 (`error`, `reason`, `message`, `parameter`, `position`, `expected`, `suggestion`, with `X-Content-Type-Options: nosniff`). `WithJSONErrors` answers in JSON to requests no route serves (404 `unknown_route`, or 405 with `Allow`). `BodyDecoder` reads a JSON body into a struct and refuses, with the reason, invalid JSON (`invalid_json` and `position` in characters), an unknown field (`unknown_field`, `expected` and `suggestion`), a field of the wrong type (`invalid_field_type`) or a body that is too large (413 `body_too_large`). The `error` code of an invalid request stays the service's own.
 
 ```go
-api := httperror.WithJSONErrors(router) // realtime : httperror.ExpectedRoutes("/websocket")
+api := httperror.WithJSONErrors(router) // realtime: httperror.ExpectedRoutes("/websocket")
 decoder := httperror.BodyDecoder{ErrorCode: "invalid_request", MaxBytes: 1 << 20}
 
 if !decoder.Decode(writer, request, &body) {
-	return // la réponse d'erreur est déjà envoyée
+	return // the error response has already been sent
 }
 httperror.Write(writer, http.StatusBadRequest, httperror.Response{Error: "invalid_request", Message: "..."})
 ```
 
-- `suggest` : `Closest(nom, candidats)` donne le nom connu le plus proche d'un nom mal tapé (distance d'alignement optimal, casse ignorée), ou `""` si aucun n'est assez proche.
+- `suggest`: `Closest(name, candidates)` gives the closest known name to a mistyped name (optimal string alignment distance, case ignored), or `""` if none is close enough.
 
-- `requestid` : reprend l'identifiant que le gateway pose dans `X-Request-Id`. `Middleware` le met dans le contexte de la requête (une valeur hors de `[A-Za-z0-9_-]{1,64}` est ignorée), `LogHandler` l'ajoute en `request_id` à toute ligne de log écrite avec ce contexte, `FromContext` le relit.
+- `requestid`: picks up the ID the gateway sets in `X-Request-Id`. `Middleware` puts it in the request's context (a value outside `[A-Za-z0-9_-]{1,64}` is ignored), `LogHandler` adds it as `request_id` to every log line written with that context, `FromContext` reads it back.
 
 ```go
 slog.SetDefault(slog.New(requestid.LogHandler(slog.NewJSONHandler(os.Stderr, nil))))
 router.Handle("/", requestid.Middleware(guard.Wrap(api)))
-slog.ErrorContext(request.Context(), "request failed", "error", err) // porte request_id
+slog.ErrorContext(request.Context(), "request failed", "error", err) // carries request_id
 ```
 
-- `pgcondition` : `Name(code)` donne le nom que le manuel PostgreSQL donne à un SQLSTATE (`23505` → `unique_violation`), ou celui de sa classe à défaut, ou `""`.
+- `pgcondition`: `Name(code)` gives the name the PostgreSQL manual gives to a SQLSTATE (`23505` → `unique_violation`), or its class's name otherwise, or `""`.
 
-## Utiliser depuis un service
+## Using it from a service
 
-Le repo est privé. Les services vendorisent le module (`vendor/` commité) : leurs images Docker se construisent sans accès à GitHub. En local, pour mettre à jour la dépendance :
+The repo is private. Services vendor the module (`vendor/` committed): their Docker images build without access to GitHub. Locally, to update the dependency:
 
 ```bash
 go env -w GOPRIVATE=github.com/baseveo/*
@@ -83,15 +83,15 @@ git config --global url."git@github.com:".insteadOf "https://github.com/"
 go get github.com/baseveo/baseveo-go@latest && go mod tidy && go mod vendor
 ```
 
-`GOPRIVATE` accepte une liste séparée par des virgules : y ajouter `github.com/baseveo/*` sans retirer les valeurs existantes. Si `GONOSUMDB` ou `GONOPROXY` sont définis, ils remplacent `GOPRIVATE` pour leur rôle : il faut aussi y ajouter `github.com/baseveo/*`, sinon `go get` cherche le module sur le proxy et la base de sommes publics et répond 404.
+`GOPRIVATE` accepts a comma-separated list: add `github.com/baseveo/*` to it without removing existing values. If `GONOSUMDB` or `GONOPROXY` are set, they override `GOPRIVATE` for their role: `github.com/baseveo/*` must be added to them too, otherwise `go get` looks for the module on the public proxy and checksum database and gets a 404.
 
-## Vérifier
+## Checking
 
 ```bash
 make check
 ```
 
-Tests d'intégration, sur un Postgres jetable et en superutilisateur (ils créent des rôles) :
+Integration tests, on a throwaway Postgres and as a superuser (they create roles):
 
 ```bash
 docker run -d --rm --name baseveo-go-test-db -e POSTGRES_PASSWORD=test -p 127.0.0.1:55470:5432 postgres:18
@@ -99,6 +99,6 @@ BASEVEO_GO_TEST_DATABASE_URL='postgres://postgres:test@127.0.0.1:55470/postgres?
 docker stop baseveo-go-test-db
 ```
 
-## Licence
+## License
 
-Apache-2.0, voir `LICENSE`. Contributions signées avec `git commit -s` (DCO), voir `baseveo-docs/CONTRIBUTING.md`.
+Apache-2.0, see `LICENSE`. Contributions are signed off with `git commit -s` (DCO), see `baseveo-docs/CONTRIBUTING.md`.
