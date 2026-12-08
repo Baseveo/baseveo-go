@@ -57,6 +57,7 @@ func TestCheckRefusesMetadataThatIsNotAnObject(t *testing.T) {
 		{name: "user metadata as an array", caller: callerrole.Caller{Role: "anon", UserMetadata: `[1]`}},
 		{name: "app metadata as null", caller: callerrole.Caller{Role: "anon", AppMetadata: `null`}},
 		{name: "broken JSON", caller: callerrole.Caller{Role: "anon", AppMetadata: `{"plan":`}},
+		{name: "claims as a string", caller: callerrole.Caller{Role: "anon", Claims: `"aal2"`}},
 	}
 
 	for _, test := range tests {

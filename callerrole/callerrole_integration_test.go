@@ -75,6 +75,43 @@ func TestRunGivesEmptyMetadataToACallerWithoutToken(t *testing.T) {
 	assert.Equal(t, "{}", appMetadata)
 }
 
+func TestRunExposesTheClaimsOfTheTokenToPolicies(t *testing.T) {
+	tests := []struct {
+		name                string
+		claims              string
+		expectedAAL         *string
+		expectedIsAnonymous bool
+		expectedClaims      string
+	}{
+		{name: "second factor", claims: `{"aal":"aal2","session_id":"s1"}`, expectedAAL: pointer("aal2"), expectedClaims: `{"aal": "aal2", "session_id": "s1"}`},
+		{name: "anonymous user", claims: `{"aal":"aal1","is_anonymous":true}`, expectedAAL: pointer("aal1"), expectedIsAnonymous: true, expectedClaims: `{"aal": "aal1", "is_anonymous": true}`},
+		{name: "token issued before the aal claim", claims: `{"session_id":"s1"}`, expectedAAL: pointer("aal1"), expectedClaims: `{"session_id": "s1"}`},
+		{name: "no token", claims: ``, expectedClaims: `{}`},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			pool := connect(t)
+			caller := callerrole.Caller{Role: "authenticated", UserID: "00000000-0000-4000-8000-00000000000a", Claims: test.claims}
+
+			var aal *string
+			var isAnonymous bool
+			var claims string
+			err := callerrole.Run(t.Context(), pool, caller, time.Second, func(transaction pgx.Tx) error {
+				return transaction.QueryRow(t.Context(), "SELECT baseveo.aal(), baseveo.is_anonymous(), baseveo.jwt()::text").Scan(&aal, &isAnonymous, &claims)
+			})
+
+			require.NoError(t, err)
+			assert.Equal(t, test.expectedAAL, aal)
+			assert.Equal(t, test.expectedIsAnonymous, isAnonymous)
+			assert.Equal(t, test.expectedClaims, claims)
+		})
+	}
+}
+
+func pointer(value string) *string {
+	return &value
+}
+
 func TestRunLeavesNothingBehindInThePool(t *testing.T) {
 	pool := connect(t)
 	require.NoError(t, callerrole.Run(t.Context(), pool, callerrole.Caller{Role: "anon"}, time.Second, func(pgx.Tx) error { return nil }))
