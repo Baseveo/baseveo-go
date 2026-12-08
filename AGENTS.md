@@ -8,6 +8,7 @@ Go library shared by Baseveo's services and the CLI. Usage in `README.md`.
 - `make test-integration`: on a real Postgres; requires `BASEVEO_GO_TEST_DATABASE_URL` pointing to a throwaway database, as a superuser
 - `make check`: lint and unit tests, to run before handing in a change
 - CI (`.github/workflows/check.yml`, on every push to `main` and every pull request): lint, `make test` and `go build ./...`, then `make test-integration` on a throwaway Postgres 18
+- DCO (`.github/workflows/dco.yml`, on every pull request): fails if a commit is not signed off by its own author; rules in `CONTRIBUTING.md` of `Baseveo/.github`
 
 ## Rules
 

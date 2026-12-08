@@ -2,11 +2,11 @@
 
 Go code shared by Baseveo's services. A library, not a service: nothing runs here.
 
-Part of Baseveo, an open source backend-as-a-service platform. Overview: `baseveo-docs/architecture.md`.
+Part of [Baseveo](https://github.com/Baseveo), an open source backend-as-a-service platform.
 
 ## Packages
 
-- `migrate`: applies a service's embedded SQL migrations, in file name order, in one transaction, and records them in `<schema>.schema_migrations`. With `EnsureRoles`, it first creates the `anon`, `authenticated` and `service_role` roles and the functions `baseveo.user_id()`, `baseveo.role()`, `baseveo.user_metadata()` and `baseveo.app_metadata()` (`jsonb`, `{}` without a token), and `baseveo.jwt()` (all the token's claims, `{}` without a token), `baseveo.aal()` (`aal1` or `aal2`, `null` without a token) and `baseveo.is_anonymous()` (decision 0023). All services take the same lock: two services starting together on an empty database do not get in each other's way.
+- `migrate`: applies a service's embedded SQL migrations, in file name order, in one transaction, and records them in `<schema>.schema_migrations`. With `EnsureRoles`, it first creates the `anon`, `authenticated` and `service_role` roles and the functions `baseveo.user_id()`, `baseveo.role()`, `baseveo.user_metadata()` and `baseveo.app_metadata()` (`jsonb`, `{}` without a token), and `baseveo.jwt()` (all the token's claims, `{}` without a token), `baseveo.aal()` (`aal1` or `aal2`, `null` without a token) and `baseveo.is_anonymous()`. All services take the same lock: two services starting together on an empty database do not get in each other's way.
 
 ```go
 //go:embed migrations/*.sql
@@ -34,7 +34,7 @@ router.Handle("GET /healthz", health.NewHandler("rest"))
 router.Handle("/", guard.Wrap(api))
 ```
 
-- `accesstoken`: signs and verifies users' access tokens with a hybrid ML-DSA-65 + Ed25519 signature (decision 0015). A token is only valid if both signatures are. Only `baseveo-auth` holds the private key (`JWT_SIGNING_KEY`); services that verify tokens only have the public keys (`JWT_PUBLIC_KEYS`, comma-separated during a rotation). Each token names its key in the `kid` header.
+- `accesstoken`: signs and verifies users' access tokens with a hybrid ML-DSA-65 + Ed25519 signature. A token is only valid if both signatures are. Only `baseveo-auth` holds the private key (`JWT_SIGNING_KEY`); services that verify tokens only have the public keys (`JWT_PUBLIC_KEYS`, comma-separated during a rotation). Each token names its key in the `kid` header.
 
 ```go
 key, err := accesstoken.ParsePrivateKey(os.Getenv("JWT_SIGNING_KEY"))
@@ -49,7 +49,7 @@ err = verifier.Verify(value, &claims) // algorithm, key, signatures, iss, aud, e
 
 A key is written `<id>.<base64url>`: the ML-DSA then Ed25519 seeds for the private key, the ML-DSA then Ed25519 public keys for the public key (about 2.6 KB). `GenerateKey(crypto/rand.Reader)` creates one; `PublicKey.JWK()` gives the form published in a JWKS. The package requires Go 1.27, the first version that provides `crypto/mldsa`.
 
-- `httperror`: writes the JSON error responses of decision 0016 (`error`, `reason`, `message`, `parameter`, `position`, `expected`, `suggestion`, with `X-Content-Type-Options: nosniff`). `WithJSONErrors` answers in JSON to requests no route serves (404 `unknown_route`, or 405 with `Allow`). `BodyDecoder` reads a JSON body into a struct and refuses, with the reason, invalid JSON (`invalid_json` and `position` in characters), an unknown field (`unknown_field`, `expected` and `suggestion`), a field of the wrong type (`invalid_field_type`) or a body that is too large (413 `body_too_large`). The `error` code of an invalid request stays the service's own.
+- `httperror`: writes the JSON error responses shared by the services (`error`, `reason`, `message`, `parameter`, `position`, `expected`, `suggestion`, with `X-Content-Type-Options: nosniff`). `WithJSONErrors` answers in JSON to requests no route serves (404 `unknown_route`, or 405 with `Allow`). `BodyDecoder` reads a JSON body into a struct and refuses, with the reason, invalid JSON (`invalid_json` and `position` in characters), an unknown field (`unknown_field`, `expected` and `suggestion`), a field of the wrong type (`invalid_field_type`) or a body that is too large (413 `body_too_large`). The `error` code of an invalid request stays the service's own.
 
 ```go
 api := httperror.WithJSONErrors(router) // realtime: httperror.ExpectedRoutes("/websocket")
@@ -101,4 +101,4 @@ docker stop baseveo-go-test-db
 
 ## License
 
-Apache-2.0, see `LICENSE`. Contributions are signed off with `git commit -s` (DCO), see `baseveo-docs/CONTRIBUTING.md`.
+Apache-2.0, see `LICENSE`. Contributions are signed off with `git commit -s` (DCO), see [CONTRIBUTING.md](https://github.com/Baseveo/.github/blob/main/CONTRIBUTING.md).
