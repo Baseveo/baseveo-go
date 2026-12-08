@@ -1,22 +1,22 @@
 # baseveo-go
 
-Bibliothèque Go partagée par les services de Baseveo et le CLI. Usage dans `README.md`.
+Go library shared by Baseveo's services and the CLI. Usage in `README.md`.
 
-## Commandes
+## Commands
 
-- `make test` : tests unitaires, sans base de données
-- `make test-integration` : sur un vrai Postgres ; demande `BASEVEO_GO_TEST_DATABASE_URL` vers une base jetable, en superutilisateur
-- `make check` : lint et tests unitaires, à lancer avant de rendre une modification
-- CI (`.github/workflows/check.yml`, à chaque push sur `main` et pull request) : lint, `make test` et `go build ./...`, puis `make test-integration` sur un Postgres 18 jetable
+- `make test`: unit tests, without a database
+- `make test-integration`: on a real Postgres; requires `BASEVEO_GO_TEST_DATABASE_URL` pointing to a throwaway database, as a superuser
+- `make check`: lint and unit tests, to run before handing in a change
+- CI (`.github/workflows/check.yml`, on every push to `main` and every pull request): lint, `make test` and `go build ./...`, then `make test-integration` on a throwaway Postgres 18
 
-## Règles
+## Rules
 
-- N'entre ici que du code présent dans au moins trois services, ou nécessaire à plusieurs pour se coordonner (verrou de migration, rôles).
-- Toute modification se publie par un tag `vX.Y.Z`, puis chaque service fait `go get`, `go mod tidy` et `go mod vendor`. Pas de changement incompatible sans nouveau tag majeur.
-- `migrate/roles.sql` est rejoué à chaque démarrage : il doit rester idempotent.
-- Les réponses d'erreur HTTP suivent la décision 0016 : tout code d'erreur commun aux services passe par `httperror` (et `suggest`, `pgcondition`), pas par une copie dans le service.
+- Only code present in at least three services, or needed by several of them to coordinate (migration lock, roles), goes here.
+- Every change is released with a `vX.Y.Z` tag, then each service runs `go get`, `go mod tidy` and `go mod vendor`. No breaking change without a new major tag.
+- `migrate/roles.sql` is replayed on every start: it must stay idempotent.
+- HTTP error responses follow decision 0016: any error code shared by the services goes through `httperror` (and `suggest`, `pgcondition`), not through a copy in the service.
 
 ## Conventions
 
-- Imports groupés stdlib, externes, puis `github.com/baseveo`.
-- Tests table-driven avec testify ; tests d'intégration derrière le tag `integration`.
+- Imports grouped as stdlib, external, then `github.com/baseveo`.
+- Table-driven tests with testify; integration tests behind the `integration` tag.
