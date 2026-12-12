@@ -22,7 +22,7 @@ func TestWritesAnErrorAsJSON(t *testing.T) {
 			expected: `{"error":"internal_error","message":"internal error"}`,
 		},
 		{
-			name: "every field of decision 0016",
+			name: "every field of the error format",
 			response: httperror.Response{
 				Error: "invalid_request", Reason: "unknown_field", Message: "unknown field", Parameter: "emial",
 				Position: 3, Expected: []string{"email"}, Suggestion: "email",
