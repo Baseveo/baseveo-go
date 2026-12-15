@@ -24,6 +24,13 @@ err := callerrole.Run(ctx, pool, callerrole.Caller{Role: callerrole.Authenticate
 	func(transaction pgx.Tx) error { return transaction.QueryRow(ctx, statement).Scan(&result) })
 ```
 
+  The pool should connect as a login role that can reach nothing but the three request roles: `NOINHERIT`, a member of `anon`, `authenticated` and `service_role` only, owning nothing, without `SUPERUSER`, `BYPASSRLS`, `REPLICATION`, `CREATEROLE` or `CREATEDB`. A project's policies and functions run inside these transactions, and a `RESET ROLE` there returns to that login role, never to the owner of the project's tables. `CheckLoginRole` verifies this and returns `ErrUnsafeLoginRole` with every problem it found; services call it at start-up and refuse to serve otherwise.
+
+```sql
+CREATE ROLE baseveo_authenticator LOGIN NOINHERIT PASSWORD '…';
+GRANT anon, authenticated, service_role TO baseveo_authenticator;
+```
+
 - `gatewayauth`: only lets the gateway through. The gateway sends each service its own secret in `X-Baseveo-Gateway-Secret`; without this secret, a request gets 401, even if it carries identity headers. The secret is removed before the handler. `/healthz` stays outside the guard.
   `New` refuses a secret shorter than 32 bytes or containing `change-me` in any case (`ErrWeakSecret`, `ErrPlaceholderSecret`), so a service started from an unedited example file stops; `IsPlaceholder` applies the same rule to other keys.
 
