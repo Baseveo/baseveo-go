@@ -37,6 +37,38 @@ func TestNewRefusesAShortSecret(t *testing.T) {
 	assert.ErrorIs(t, err, gatewayauth.ErrWeakSecret)
 }
 
+func TestNewRefusesTheExampleSecret(t *testing.T) {
+	tests := []string{
+		"change-me-to-the-rest-service-secret-32-bytes",
+		"CHANGE-ME-to-the-rest-service-secret-32-bytes",
+		"a-secret-that-says-Change-Me-in-the-middle-32",
+	}
+	for _, value := range tests {
+		t.Run(value, func(t *testing.T) {
+			_, err := gatewayauth.New(value)
+
+			assert.ErrorIs(t, err, gatewayauth.ErrPlaceholderSecret)
+		})
+	}
+}
+
+func TestIsPlaceholderRecognizesTheExampleValues(t *testing.T) {
+	tests := []struct {
+		value    string
+		expected bool
+	}{
+		{value: "change-me", expected: true},
+		{value: "Change-Me-to-a-public-key-of-at-least-32-bytes", expected: true},
+		{value: secret, expected: false},
+		{value: "", expected: false},
+	}
+	for _, test := range tests {
+		t.Run(test.value, func(t *testing.T) {
+			assert.Equal(t, test.expected, gatewayauth.IsPlaceholder(test.value))
+		})
+	}
+}
+
 func TestARequestCarryingTheSecretReachesTheService(t *testing.T) {
 	handler, record := guarded(t)
 	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/todos", nil)

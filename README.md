@@ -25,6 +25,7 @@ err := callerrole.Run(ctx, pool, callerrole.Caller{Role: callerrole.Authenticate
 ```
 
 - `gatewayauth`: only lets the gateway through. The gateway sends each service its own secret in `X-Baseveo-Gateway-Secret`; without this secret, a request gets 401, even if it carries identity headers. The secret is removed before the handler. `/healthz` stays outside the guard.
+  `New` refuses a secret shorter than 32 bytes or containing `change-me` in any case (`ErrWeakSecret`, `ErrPlaceholderSecret`), so a service started from an unedited example file stops; `IsPlaceholder` applies the same rule to other keys.
 
 ```go
 guard, err := gatewayauth.New(settings.GatewaySecret) // GATEWAY_SECRET, at least 32 bytes
