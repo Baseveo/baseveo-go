@@ -1,0 +1,68 @@
+name: release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Approved version including the v prefix
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  authorize:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      approval: ${{ steps.qualification.outputs.approval }}
+      candidate: ${{ steps.qualification.outputs.candidate }}
+    steps:
+      - name: Verify signed release qualification
+        id: qualification
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.BASEVEO_QUALIFICATION_READ_TOKEN || github.token }}
+          BASEVEO_QUALIFICATION_KEY: ${{ vars.BASEVEO_QUALIFICATION_KEY }}
+          BASEVEO_REVIEW_KEY: ${{ vars.BASEVEO_REVIEW_KEY }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          verifier=$(mktemp)
+          gh api repos/Baseveo/.github/git/blobs/9534c2ad0fb19b96e2c3581e3cb34c32bff18007 --jq .content | base64 --decode > "$verifier"
+          echo "e0f33817921293747f5e13f0144b51bbf57ca041d688ba38162d4f82f4780101  $verifier" | sha256sum --check --status
+          python3 -I "$verifier" -- go "$VERSION"
+
+  publish:
+    needs: authorize
+    environment: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Verify signed release qualification
+        id: qualification
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.BASEVEO_QUALIFICATION_READ_TOKEN || github.token }}
+          BASEVEO_QUALIFICATION_KEY: ${{ vars.BASEVEO_QUALIFICATION_KEY }}
+          BASEVEO_REVIEW_KEY: ${{ vars.BASEVEO_REVIEW_KEY }}
+          VERSION: ${{ inputs.version }}
+          APPROVAL: ${{ needs.authorize.outputs.approval }}
+        run: |
+          verifier=$(mktemp)
+          gh api repos/Baseveo/.github/git/blobs/9534c2ad0fb19b96e2c3581e3cb34c32bff18007 --jq .content | base64 --decode > "$verifier"
+          echo "e0f33817921293747f5e13f0144b51bbf57ca041d688ba38162d4f82f4780101  $verifier" | sha256sum --check --status
+          python3 -I "$verifier" --expected "$APPROVAL" -- go "$VERSION"
+      - name: Create the immutable module tag
+        env:
+          GH_TOKEN: ${{ secrets.BASEVEO_GO_TAG_TOKEN }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          test -n "$GH_TOKEN"
+          gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$VERSION" -f sha="$GITHUB_SHA"
