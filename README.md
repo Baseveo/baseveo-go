@@ -17,6 +17,10 @@ files, err := fs.Sub(migrationFiles, "migrations")
 err = migrate.Run(ctx, pool, migrate.Plan{Schema: "storage", Files: files, EnsureRoles: true})
 ```
 
+  Each applied migration is recorded with the SHA-256 of its content (`sha256` column, added to older tables on the next run). Under the lock, before applying anything, `Run` compares every file with what was recorded and returns `ErrChanged` when an applied migration's content differs: nothing new is applied. Never edit an applied migration. Put its applied content back and write the change in a new migration. Migrations recorded before digests existed stay unverified: `Run` never records a digest for them afterwards, since nothing proves which content was applied.
+
+  `Status` is the read-only diagnostic: without writing and without the lock, it gives each migration's state, `pending`, `applied` (same content), `unverified` (recorded without a digest), `changed` or `missing` (recorded, file gone), with the file's and the recorded digests. A tool that asks for confirmation shows the pending migrations from `Status`, then passes them, with their digests, as `Plan.Expected`. Under the lock, `Run` applies them only if the pending migrations are still exactly these: a file changed, a migration added or one applied meanwhile returns `ErrPlanChanged`, and nothing is applied.
+
 - `callerrole`: runs work in a transaction with the caller's role (`SET LOCAL ROLE`) and their identity visible to policies through `baseveo.user_id()`, `baseveo.role()`, `baseveo.user_metadata()`, `baseveo.app_metadata()` and `baseveo.jwt()` (with `Caller.Claims`), with a per-request timeout. Nothing leaks to the pool's other requests.
 
 ```go
