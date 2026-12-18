@@ -1,7 +1,8 @@
 # Creates a module tag on the current commit of main, which services then read with go get.
 # baseveo-go is a library vendored by Baseveo's own services, so the signed release qualification
 # of the public channels does not apply here (see releasing.md in baseveo-docs): the commit must
-# have passed its checks on main, and a member of the core team approves the release environment.
+# have passed its checks on main. Starting the workflow is the approval: only the core team can
+# (write access), and a GitHub Team plan offers no environment reviewers on a private repository.
 #
 #   gh workflow run release.yml -R Baseveo/baseveo-go --ref main -f version=vX.Y.Z
 name: release
@@ -65,7 +66,7 @@ jobs:
 
   publish:
     needs: verify
-    # The environment requires the approval of a member of the core team.
+    # The environment only accepts main and holds the tag token, away from other workflows.
     environment: release
     runs-on: ubuntu-latest
     timeout-minutes: 5
