@@ -14,7 +14,7 @@ Go library shared by Baseveo's services and the CLI. Usage in `README.md`.
 ## Rules
 
 - Only code present in at least three services, or needed by several of them to coordinate (migration lock, roles), goes here.
-- Every change is released with a `vX.Y.Z` tag, then each service runs `go get`, `go mod tidy` and `go mod vendor`. No breaking change without a new major tag.
+- Every change is released with a `vX.Y.Z` tag, created only by `gh workflow run release.yml -R Baseveo/baseveo-go --ref main -f version=vX.Y.Z` and the approval of the `release` environment, then each service runs `go get`, `go mod tidy` and `go mod vendor`. No breaking change without a new major tag.
 - `migrate/roles.sql` is replayed on every start: it must stay idempotent.
 - `migrate` never fills in the `sha256` of a migration recorded without one, and `Status` never writes: the digests are a proof of what was applied, which a later run cannot give.
 - HTTP error responses share one format (`{"error", "message"}` plus optional fields, documented in each service's README): any error code shared by the services goes through `httperror` (and `suggest`, `pgcondition`), not through a copy in the service.

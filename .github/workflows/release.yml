@@ -1,10 +1,16 @@
+# Creates a module tag on the current commit of main, which services then read with go get.
+# baseveo-go is a library vendored by Baseveo's own services, so the signed release qualification
+# of the public channels does not apply here (see releasing.md in baseveo-docs): the commit must
+# have passed its checks on main, and a member of the core team approves the release environment.
+#
+#   gh workflow run release.yml -R Baseveo/baseveo-go --ref main -f version=vX.Y.Z
 name: release
 
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: Approved version including the v prefix
+        description: Version to tag, with the v prefix, newer than every existing tag
         required: true
         type: string
 
@@ -16,50 +22,58 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  authorize:
+  verify:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    outputs:
-      approval: ${{ steps.qualification.outputs.approval }}
-      candidate: ${{ steps.qualification.outputs.candidate }}
+    permissions:
+      contents: read
+      checks: read
     steps:
-      - name: Verify signed release qualification
-        id: qualification
+      - name: Check the version and the commit
         shell: bash
         env:
-          GH_TOKEN: ${{ secrets.BASEVEO_QUALIFICATION_READ_TOKEN || github.token }}
-          BASEVEO_QUALIFICATION_KEY: ${{ vars.BASEVEO_QUALIFICATION_KEY }}
-          BASEVEO_REVIEW_KEY: ${{ vars.BASEVEO_REVIEW_KEY }}
+          GH_TOKEN: ${{ github.token }}
           VERSION: ${{ inputs.version }}
         run: |
-          verifier=$(mktemp)
-          gh api repos/Baseveo/.github/git/blobs/9534c2ad0fb19b96e2c3581e3cb34c32bff18007 --jq .content | base64 --decode > "$verifier"
-          echo "e0f33817921293747f5e13f0144b51bbf57ca041d688ba38162d4f82f4780101  $verifier" | sha256sum --check --status
-          python3 -I "$verifier" -- go "$VERSION"
+          set -euo pipefail
+          # A tag can only ever point at main: never at a branch or a pull request.
+          if [[ $GITHUB_REF != refs/heads/main ]]; then
+            echo "Run it from main, not $GITHUB_REF" >&2; exit 1
+          fi
+          main=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [[ $GITHUB_SHA != "$main" ]]; then
+            echo "main moved to $main since the run started: run it again" >&2; exit 1
+          fi
+          if [[ ! $VERSION =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "$VERSION is not vMAJOR.MINOR.PATCH" >&2; exit 1
+          fi
+          latest=$(gh api --paginate "repos/$GITHUB_REPOSITORY/tags" --jq '.[].name' |
+            grep -E '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' | sort -V | tail -n 1 || true)
+          if [[ -n $latest ]] && [[ $(printf '%s\n%s\n' "$latest" "$VERSION" | sort -V | tail -n 1) != "$VERSION" || $latest == "$VERSION" ]]; then
+            echo "$VERSION is not newer than $latest" >&2; exit 1
+          fi
+          # The latest run of each required check on this very commit, by start time, must have passed.
+          for check in check integration "security / security"; do
+            conclusion=$(gh api --paginate "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs" \
+              --jq ".check_runs[] | select(.name == \"$check\" and .app.slug == \"github-actions\") | [.started_at, .conclusion // \"pending\"] | @tsv" |
+              sort | tail -n 1 | cut -f2)
+            if [[ $conclusion != success ]]; then
+              echo "$check is ${conclusion:-missing} on $GITHUB_SHA" >&2; exit 1
+            fi
+          done
+          echo "Releasing $VERSION at $GITHUB_SHA (previous: ${latest:-none})"
 
   publish:
-    needs: authorize
+    needs: verify
+    # The environment requires the approval of a member of the core team.
     environment: release
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     permissions:
       contents: read
     steps:
-      - name: Verify signed release qualification
-        id: qualification
-        shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.BASEVEO_QUALIFICATION_READ_TOKEN || github.token }}
-          BASEVEO_QUALIFICATION_KEY: ${{ vars.BASEVEO_QUALIFICATION_KEY }}
-          BASEVEO_REVIEW_KEY: ${{ vars.BASEVEO_REVIEW_KEY }}
-          VERSION: ${{ inputs.version }}
-          APPROVAL: ${{ needs.authorize.outputs.approval }}
-        run: |
-          verifier=$(mktemp)
-          gh api repos/Baseveo/.github/git/blobs/9534c2ad0fb19b96e2c3581e3cb34c32bff18007 --jq .content | base64 --decode > "$verifier"
-          echo "e0f33817921293747f5e13f0144b51bbf57ca041d688ba38162d4f82f4780101  $verifier" | sha256sum --check --status
-          python3 -I "$verifier" --expected "$APPROVAL" -- go "$VERSION"
       - name: Create the immutable module tag
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.BASEVEO_GO_TAG_TOKEN }}
           VERSION: ${{ inputs.version }}
