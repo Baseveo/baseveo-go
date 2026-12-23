@@ -1,6 +1,6 @@
 # Creates a module tag on the current commit of main, which services then read with go get.
 # baseveo-go is a library vendored by Baseveo's own services, so the signed release qualification
-# of the public channels does not apply here (see releasing.md in baseveo-docs): the commit must
+# of the public channels does not apply here: the commit must
 # have passed its checks on main. Starting the workflow is the approval: only the core team can
 # (write access), and a GitHub Team plan offers no environment reviewers on a private repository.
 #
