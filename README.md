@@ -87,15 +87,13 @@ slog.ErrorContext(request.Context(), "request failed", "error", err) // carries 
 
 ## Using it from a service
 
-The repo is private. Services vendor the module (`vendor/` committed): their Docker images build without access to GitHub. Locally, to update the dependency:
+Services vendor the module (`vendor/` committed): their Docker images build without downloading it. To update the dependency:
 
 ```bash
-go env -w GOPRIVATE=github.com/baseveo/*
-git config --global url."git@github.com:".insteadOf "https://github.com/"
 go get github.com/baseveo/baseveo-go@latest && go mod tidy && go mod vendor
 ```
 
-`GOPRIVATE` accepts a comma-separated list: add `github.com/baseveo/*` to it without removing existing values. If `GONOSUMDB` or `GONOPROXY` are set, they override `GOPRIVATE` for their role: `github.com/baseveo/*` must be added to them too, otherwise `go get` looks for the module on the public proxy and checksum database and gets a 404.
+The module exists for Baseveo's own services: it makes no compatibility promise to other programs.
 
 ## Checking
 
