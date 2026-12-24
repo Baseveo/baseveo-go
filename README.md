@@ -46,6 +46,25 @@ router.Handle("GET /healthz", health.NewHandler("rest"))
 router.Handle("/", guard.Wrap(api))
 ```
 
+- `readiness`: `GET /readyz` says whether the service can serve requests now, while `/healthz` only says that its process runs. A service gives it a check for each thing it cannot work without. The answer is 200, or 503 as soon as one check fails:
+
+```json
+{"service":"realtime","status":"unavailable","version":"v1.2.3","checks":{"database":"ready","replication":"unavailable"}}
+```
+
+  The checks run at the same time, for 2 seconds at most, and their result is reused for 1 second, however many probes ask. The answer never says why a check fails: the reason is logged, when it starts failing and when it passes again. `/readyz` stays outside the guard, like `/healthz`, so check names must be plain words. An unavailable dependency must not make an orchestrator restart the service, which would not repair it: liveness is for restarts, readiness for traffic and start order.
+
+  `Probe` asks a service on the same machine, for the health check of images that hold no shell or `curl`. Each service runs it as `<service> healthcheck`, whose exit code is 1 when it is not ready.
+
+```go
+router.Handle("GET "+readiness.Path, readiness.NewHandler("rest", version, slog.Default(),
+	readiness.Check{Name: "database", Run: pool.Ping}))
+// ...
+if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
+	err := readiness.Probe(context.Background(), port) // "not ready: status 503, failing: database"
+}
+```
+
 - `accesstoken`: signs and verifies users' access tokens with a hybrid ML-DSA-65 + Ed25519 signature. A token is only valid if both signatures are. Only `baseveo-auth` holds the private key (`JWT_SIGNING_KEY`); services that verify tokens only have the public keys (`JWT_PUBLIC_KEYS`, comma-separated during a rotation). Each token names its key in the `kid` header.
 
 ```go
